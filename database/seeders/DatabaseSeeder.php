@@ -5,6 +5,10 @@ namespace Database\Seeders;
 use App\Enums\UserRole;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Enums\LeaveStatus;
+use App\Enums\LeaveType;
+use App\Models\AttendanceRecord;
+use App\Models\LeaveRequest;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -78,13 +82,31 @@ class DatabaseSeeder extends Seeder
         }
 
         // Link the demo employee account to an employee record.
-        Employee::factory()->create([
+        $demoEmployee = Employee::factory()->create([
             'user_id' => $employeeUser->id,
             'first_name' => 'Demo',
             'last_name' => 'Employee',
             'email' => 'employee@demo.test',
             'position' => 'Software Developer',
             'department_id' => $departments->first()->id,
+        ]);
+
+        // --- Demo leave + attendance for the demo employee ------------------
+        LeaveRequest::factory()->approved()->create([
+            'employee_id' => $demoEmployee->id,
+            'type' => LeaveType::Annual,
+            'reviewed_by' => $manager->id,
+        ]);
+        LeaveRequest::factory()->create([
+            'employee_id' => $demoEmployee->id,
+            'type' => LeaveType::Sick,
+        ]);
+
+        AttendanceRecord::factory()->create([
+            'employee_id' => $demoEmployee->id,
+            'date' => now()->toDateString(),
+            'check_in_at' => now()->setTime(9, 2),
+            'check_out_at' => null,
         ]);
     }
 }

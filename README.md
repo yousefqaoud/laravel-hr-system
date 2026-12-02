@@ -1,6 +1,6 @@
 # Laravel HR System
 
-A human-resources management REST API built with **Laravel** and **Laravel Sanctum** — employees, departments, role-based access control, and (in Phase 2) leave requests and attendance, with a Vue.js frontend to follow.
+A human-resources management REST API built with **Laravel** and **Laravel Sanctum** — employees, departments, role-based access control, leave requests with balances, attendance tracking, a manager dashboard, and a Vue.js frontend.
 
 This is an original portfolio project demonstrating enterprise HR system development: backend architecture, authentication & authorization, database design, PHPUnit testing, and Docker-based deployment.
 
@@ -13,7 +13,9 @@ This is an original portfolio project demonstrating enterprise HR system develop
 - **Database:** MySQL 8 (Docker) / SQLite (local & tests)
 - **Testing:** PHPUnit feature tests
 - **DevOps:** Docker (PHP-FPM + Nginx + MySQL + Redis + queue worker), GitHub Actions CI
-- **Planned:** Vue.js frontend, queues & notifications, Laravel Scheduler
+- **Frontend:** Vue 3 + Vite single-page app (login, dashboard, leave, attendance)
+- **Notifications:** queued Laravel Notifications (mail + database)
+- **Scheduler:** monthly attendance summary Artisan command, scheduled monthly
 
 ## Features
 
@@ -27,12 +29,15 @@ This is an original portfolio project demonstrating enterprise HR system develop
 - PHPUnit feature tests: auth, role access control, departments CRUD, employees CRUD + search (20 tests)
 - Docker Compose stack and GitHub Actions CI running the test suite
 
-### 🔜 Phase 2 (planned)
-- Leave requests: submit → manager approve/reject, leave balances, queued mail notifications
-- Attendance: daily check-in/check-out and monthly summaries
-- Dashboard endpoints: headcount, pending leaves, attendance overview
-- Vue.js frontend consuming the API
-- Monthly report job via Laravel Scheduler
+### ✅ Phase 2 (done)
+- **Leave requests:** employee submits → manager/admin approves or rejects (with a review note); employee can cancel a pending request
+- **Leave balance:** 21 calendar days of annual leave per year. Leave length is counted in **calendar days, inclusive** of start and end dates. Approving an annual request that would exceed the remaining balance returns `422`. `GET /api/leave-balance` reports used / pending / remaining
+- **Notifications:** queued notifications (`ShouldQueue`, mail + database channels) to managers on submit, and to the employee on approve/reject
+- **Attendance:** one record per employee per day — `check-in` / `check-out` (a second check-in, or a check-out without a check-in, returns `422`), list endpoints, and a monthly summary (days present + total hours worked)
+- **Dashboard:** `GET /api/dashboard` (Admin/Manager only) — total employees, departments, pending leave requests, employees on leave today, attendance today
+- **Scheduler:** `php artisan attendance:monthly-summary {month?}` prints/logs a per-employee monthly summary; scheduled to run on the 1st of each month at 08:00
+- **Vue 3 frontend** at `/app`: login (Sanctum token in localStorage), dashboard, leave list + create + approve/reject, attendance check-in/out, leave balance for employees
+- PHPUnit feature tests: leave flow, balance rule, attendance flows + summary math, dashboard access (37 tests total)
 
 ## Demo Accounts
 
@@ -74,6 +79,16 @@ php artisan serve
 
 API is then available at http://localhost:8000/api
 
+### Frontend (Vue 3 SPA)
+
+```bash
+npm install
+npm run dev     # during development, or: npm run build
+php artisan serve
+```
+
+Then open http://localhost:8000/app and log in with any demo account above.
+
 ## API Endpoints
 
 | Method | Endpoint | Access | Description |
@@ -92,6 +107,17 @@ API is then available at http://localhost:8000/api
 | GET | `/api/employees/{id}` | Authenticated | Show an employee |
 | PUT | `/api/employees/{id}` | Admin, Manager | Update an employee |
 | DELETE | `/api/employees/{id}` | Admin, Manager | Delete an employee |
+| GET | `/api/dashboard` | Admin, Manager | Totals, pending leave, on-leave today, attendance today |
+| GET | `/api/leave-requests` | Authenticated | Managers see all (`?status=`, `?employee_id=`, `?department_id=`); employees see only their own |
+| POST | `/api/leave-requests` | Employee | Submit a leave request (types: annual, sick, unpaid, other) |
+| POST | `/api/leave-requests/{id}/approve` | Admin, Manager | Approve (blocked with `422` if it exceeds the annual balance) |
+| POST | `/api/leave-requests/{id}/reject` | Admin, Manager | Reject, with an optional `review_note` |
+| POST | `/api/leave-requests/{id}/cancel` | Employee (own) | Cancel a pending request |
+| GET | `/api/leave-balance` | Employee | Annual leave used / pending / remaining (`?year=`) |
+| GET | `/api/attendance` | Authenticated | Attendance records (own for employees; filterable for managers) |
+| POST | `/api/attendance/check-in` | Employee | Check in for today (`422` if already checked in) |
+| POST | `/api/attendance/check-out` | Employee | Check out for today (`422` if not checked in) |
+| GET | `/api/attendance/summary` | Authenticated | Per-employee days present + hours for `?month=YYYY-MM` |
 
 Authenticate requests with the header: `Authorization: Bearer <token>`
 
