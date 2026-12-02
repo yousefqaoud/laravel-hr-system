@@ -1,0 +1,92 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hr_app
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: hr_system
+      DB_USERNAME: hr_user
+      DB_PASSWORD: <redacted>
+      QUEUE_CONNECTION: database
+      CACHE_STORE: database
+    depends_on:
+      - mysql
+      - redis
+    networks:
+      - hr-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: hr_nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./:/var/www/html
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - app
+    networks:
+      - hr-network
+
+  mysql:
+    image: mysql:8.0
+    container_name: hr_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: hr_system
+      MYSQL_USER: hr_user
+      MYSQL_PASSWORD: <redacted>
+      MYSQL_ROOT_PASSWORD: <redacted>
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - hr-network
+
+  redis:
+    image: redis:alpine
+    container_name: hr_redis
+    restart: unless-stopped
+    networks:
+      - hr-network
+
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hr_queue
+    restart: unless-stopped
+    working_dir: /var/www/html
+    command: php artisan queue:work --tries=3 --timeout=90
+    volumes:
+      - ./:/var/www/html
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: hr_system
+      DB_USERNAME: hr_user
+      DB_PASSWORD: <redacted>
+      QUEUE_CONNECTION: database
+    depends_on:
+      - app
+      - mysql
+    networks:
+      - hr-network
+
+volumes:
+  mysql-data:
+
+networks:
+  hr-network:
+    driver: bridge
